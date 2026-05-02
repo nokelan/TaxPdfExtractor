@@ -15,7 +15,11 @@ public static class FolderScanner
         List<string>                  Errors
     );
 
-    public static ScanResult Scan(string rootFolder, Action<string>? progress = null)
+    public static ScanResult Scan(
+        string rootFolder,
+        Action<string>? progress = null,
+        IProgress<(int current, int total)>? progressCount = null,
+        HashSet<DocumentType>? enabledTypes = null)
     {
         var singoList      = new List<SingoNapbuRecord>();
         var gyesanJList    = new List<GyesanJusiksRecord>();
@@ -25,11 +29,17 @@ public static class FolderScanner
         var jibNapList     = new List<JibangseeNapbuseoRecord>();
         var errors         = new List<string>();
 
-        // 고객 폴더 목록 수집
-        // - 하위 폴더가 있으면 각 하위 폴더 = 한 고객
-        // - 하위 폴더가 없으면 루트 폴더 자체를 처리
         var customerFolders = GetCustomerFolders(rootFolder);
         progress?.Invoke($"고객 폴더 {customerFolders.Count}개 발견");
+
+        var allPdfs = customerFolders
+            .SelectMany(cf => Directory.GetFiles(cf.Path, "*.pdf", SearchOption.TopDirectoryOnly)
+                .Select(p => (pdf: p, key: cf.Key)))
+            .ToList();
+
+        int totalPdfs = allPdfs.Count;
+        int donePdfs  = 0;
+        progressCount?.Report((0, totalPdfs));
 
         foreach (var (folderPath, customerKey) in customerFolders)
         {
@@ -46,16 +56,27 @@ public static class FolderScanner
                     if (readResult == PdfReadResult.ImageBased)
                     {
                         errors.Add($"[이미지PDF] {customerKey} / {Path.GetFileName(pdf)}");
+                        donePdfs++;
+                        progressCount?.Report((donePdfs, totalPdfs));
                         continue;
                     }
                     if (readResult == PdfReadResult.Unreadable)
                     {
                         errors.Add($"[읽기오류] {customerKey} / {Path.GetFileName(pdf)} — 파일 손상 또는 접근 불가");
+                        donePdfs++;
+                        progressCount?.Report((donePdfs, totalPdfs));
                         continue;
                     }
 
                     string text = PdfTextExtractor.ExtractAll(pdf);
                     var type    = DocumentTypeDetector.Detect(text);
+
+                    if (enabledTypes != null && type != DocumentType.Unknown && !enabledTypes.Contains(type))
+                    {
+                        donePdfs++;
+                        progressCount?.Report((donePdfs, totalPdfs));
+                        continue;
+                    }
 
                     switch (type)
                     {
@@ -97,6 +118,9 @@ public static class FolderScanner
                 {
                     errors.Add($"[파싱 오류] {customerKey} / {Path.GetFileName(pdf)}: {ex.Message}");
                 }
+
+                donePdfs++;
+                progressCount?.Report((donePdfs, totalPdfs));
             }
         }
 

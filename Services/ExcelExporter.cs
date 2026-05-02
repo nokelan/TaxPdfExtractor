@@ -70,8 +70,24 @@ public static class ExcelExporter
         public static string[]   DropKey(string[] row,  bool _) => row[1..];
     }
 
+    // ── 오류목록 시트 생성 ────────────────────────────────────────
+    private static void AddErrorSheet(XLWorkbook wb, List<string> errors)
+    {
+        var ws = wb.Worksheets.Add("오류목록");
+        ws.Cell(1, 1).Value                      = "오류 내용";
+        ws.Cell(1, 1).Style.Font.Bold            = true;
+        ws.Cell(1, 1).Style.Fill.BackgroundColor = XLColor.FromHtml("#C62828");
+        ws.Cell(1, 1).Style.Font.FontColor       = XLColor.White;
+        for (int i = 0; i < errors.Count; i++)
+            ws.Cell(i + 2, 1).Value = errors[i];
+        ws.Column(1).AdjustToContents();
+        if (ws.Column(1).Width > 100) ws.Column(1).Width = 100;
+        ws.SheetView.FreezeRows(1);
+    }
+
     // ── 유형별 내보내기: PDF종류 1종 = 파일 1개 ───────────────────
-    public static List<string> Export(FolderScanner.ScanResult result, string outputFolder, string suffix = "")
+    public static List<string> Export(FolderScanner.ScanResult result, string outputFolder, string suffix = "",
+        List<string>? errors = null)
     {
         Directory.CreateDirectory(outputFolder);
         var created = new List<string>();
@@ -100,11 +116,21 @@ public static class ExcelExporter
             created.Add(ExportList(result.JibangseeNapbuseo, outputFolder, $"지방세_납부서{suffix}",
                 Schema.JibangseeNapbuseo, r => Schema.JibangseeNapbuseoRow(r)));
 
+        if (errors != null && errors.Count > 0)
+        {
+            string errPath = Path.Combine(outputFolder, $"오류목록{suffix}.xlsx");
+            using var ewb = new XLWorkbook();
+            AddErrorSheet(ewb, errors);
+            SafeSave(ewb, errPath);
+            created.Add(errPath);
+        }
+
         return created;
     }
 
     // ── 고객명별 내보내기: 고객 1명 = 파일 1개, 시트=PDF종류 ──────
-    public static List<string> ExportByCustomer(FolderScanner.ScanResult result, string outputFolder, string suffix = "")
+    public static List<string> ExportByCustomer(FolderScanner.ScanResult result, string outputFolder, string suffix = "",
+        List<string>? errors = null)
     {
         Directory.CreateDirectory(outputFolder);
         var created = new List<string>();
@@ -149,11 +175,21 @@ public static class ExcelExporter
             }
         }
 
+        if (errors != null && errors.Count > 0)
+        {
+            string errPath = Path.Combine(outputFolder, $"오류목록{suffix}.xlsx");
+            using var ewb = new XLWorkbook();
+            AddErrorSheet(ewb, errors);
+            SafeSave(ewb, errPath);
+            created.Add(errPath);
+        }
+
         return created;
     }
 
     // ── 통합 1파일: 시트=PDF종류, 행=전체 고객 ───────────────────
-    public static string? ExportMerged(FolderScanner.ScanResult result, string outputFolder, string suffix = "")
+    public static string? ExportMerged(FolderScanner.ScanResult result, string outputFolder, string suffix = "",
+        List<string>? errors = null)
     {
         bool hasData = result.SingoNapbu.Count > 0 || result.GyesanJusiks.Count > 0 ||
                        result.Jeopsujung.Count > 0  || result.Napbuseo.Count > 0 ||
@@ -175,6 +211,9 @@ public static class ExcelExporter
             AddSheet(wb, "지방세_신고납부", result.JibangseeSingo,    Schema.JibangseeSingo,    r => Schema.JibangseeSingoRow(r));
         if (result.JibangseeNapbuseo.Count > 0)
             AddSheet(wb, "지방세_납부서",   result.JibangseeNapbuseo, Schema.JibangseeNapbuseo, r => Schema.JibangseeNapbuseoRow(r));
+
+        if (errors != null && errors.Count > 0)
+            AddErrorSheet(wb, errors);
 
         string path = Path.Combine(outputFolder, $"통합{suffix}.xlsx");
         SafeSave(wb, path);
