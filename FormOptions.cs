@@ -14,11 +14,13 @@ public partial class FormOptions : Form
             ExportAll            = current.ExportAll,
             ExportByCustomer     = current.ExportByCustomer,
             ExportMerged         = current.ExportMerged,
+            ExportToss           = current.ExportToss,
             EnabledDocumentTypes = new HashSet<DocumentType>(current.EnabledDocumentTypes)
         };
         chkExportAll.Checked        = Options.ExportAll;
         chkExportByCustomer.Checked = Options.ExportByCustomer;
         chkExportMerged.Checked     = Options.ExportMerged;
+        chkExportToss.Checked       = Options.ExportToss;
 
         chkDocSingoNapbu.Checked        = Options.EnabledDocumentTypes.Contains(DocumentType.SingoNapbu);
         chkDocGyesanJusiks.Checked      = Options.EnabledDocumentTypes.Contains(DocumentType.GyesanJusiks);
@@ -64,6 +66,7 @@ public partial class FormOptions : Form
         Options.ExportAll        = chkExportAll.Checked;
         Options.ExportByCustomer = chkExportByCustomer.Checked;
         Options.ExportMerged     = chkExportMerged.Checked;
+        Options.ExportToss       = chkExportToss.Checked;
 
         Options.EnabledDocumentTypes = new HashSet<DocumentType>();
         if (chkDocSingoNapbu.Checked)        Options.EnabledDocumentTypes.Add(DocumentType.SingoNapbu);

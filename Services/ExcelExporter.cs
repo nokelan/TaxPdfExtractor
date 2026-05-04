@@ -242,7 +242,11 @@ public static class ExcelExporter
                 ws.Cell(r + 2, c + 1).Value = values[c];
         }
 
-        ws.Columns().AdjustToContents();
+        int lastRow = ws.LastRowUsed()?.RowNumber() ?? 1;
+        if (lastRow > 1)
+            ws.Columns().AdjustToContents(2, lastRow);
+        else
+            ws.Columns().AdjustToContents();
         foreach (var col in ws.Columns())
             if (col.Width > 50) col.Width = 50;
         ws.SheetView.FreezeRows(1);
@@ -276,7 +280,11 @@ public static class ExcelExporter
             ws.Cell(r + 2, 1).Style.Font.Bold            = true;
         }
 
-        ws.Columns().AdjustToContents();
+        int lastRow2 = ws.LastRowUsed()?.RowNumber() ?? 1;
+        if (lastRow2 > 1)
+            ws.Columns().AdjustToContents(2, lastRow2);
+        else
+            ws.Columns().AdjustToContents();
         foreach (var col in ws.Columns())
             if (col.Width > 50) col.Width = 50;
         ws.SheetView.FreezeRows(1);
@@ -284,6 +292,85 @@ public static class ExcelExporter
         SafeSave(wb, path);
         return path;
     }
+
+    // ── 토스 양식 내보내기: 고객별 1행, Toss 컬럼 형식 ──────────
+    public static string? ExportToss(FolderScanner.ScanResult result, string outputFolder, string suffix = "")
+    {
+        var customers = AllCustomerKeys(result);
+        if (customers.Count == 0) return null;
+
+        Directory.CreateDirectory(outputFolder);
+        using var wb = new XLWorkbook();
+        var ws = wb.Worksheets.Add("토스양식");
+
+        string[] headers = {
+            "No", "성명", "신청구분", "주민번호", "대표계좌", "휴대폰",
+            "홈택스 접수번호", "홈택스 전자납부번호", "양도지분",
+            "홈택스 납부", "홈택스 납부액", "홈택스 납부2",
+            "신청그룹", "지방세 신고납부", "지방세 납부서", "특이사항"
+        };
+
+        for (int c = 0; c < headers.Length; c++)
+        {
+            var cell = ws.Cell(1, c + 1);
+            cell.Value                      = headers[c];
+            cell.Style.Font.Bold            = true;
+            cell.Style.Fill.BackgroundColor = XLColor.FromHtml("#1565C0");
+            cell.Style.Font.FontColor       = XLColor.White;
+        }
+
+        int row = 2;
+        foreach (var key in customers.OrderBy(k => k))
+        {
+            var singo = result.SingoNapbu.FirstOrDefault(r => r.고객키 == key);
+            var jeop  = result.Jeopsujung.FirstOrDefault(r => r.고객키 == key);
+            var napAll = result.Napbuseo.Where(r => r.고객키 == key)
+                                        .OrderBy(r => r.납부구분 == "1차" ? 0 : 1).ToList();
+            var nap1  = napAll.Count > 0 ? napAll[0] : null;
+            var nap2  = napAll.Count > 1 ? napAll[1] : null;
+            var jibS  = result.JibangseeSingo.FirstOrDefault(r => r.고객키 == key);
+            var jibN  = result.JibangseeNapbuseo.FirstOrDefault(r => r.고객키 == key);
+
+            ws.Cell(row, 1).Value  = row - 1;
+            ws.Cell(row, 2).Value  = singo?.성명 ?? jeop?.성명 ?? key;
+            ws.Cell(row, 3).Value  = singo?.신고유형 ?? "";
+            ws.Cell(row, 4).Value  = singo?.주민등록번호 ?? "";
+            ws.Cell(row, 5).Value  = "";
+            ws.Cell(row, 6).Value  = singo?.전화번호 ?? "";
+            ws.Cell(row, 7).Value  = jeop?.접수번호 ?? "";
+            ws.Cell(row, 8).Value  = nap1?.전자납부번호 ?? "";
+            ws.Cell(row, 9).Value  = "";
+            ws.Cell(row, 10).Value = nap1?.합계 ?? singo?.납부할세액 ?? "";
+            ws.Cell(row, 11).Value = singo?.납부세액 ?? "";
+            ws.Cell(row, 12).Value = nap2?.합계 ?? "";
+            ws.Cell(row, 13).Value = "";
+            ws.Cell(row, 14).Value = jibS?.납부할세액 ?? "";
+            ws.Cell(row, 15).Value = jibN?.납부금액 ?? "";
+            ws.Cell(row, 16).Value = "";
+            row++;
+        }
+
+        int lastRow = ws.LastRowUsed()?.RowNumber() ?? 1;
+        if (lastRow > 1)
+            ws.Columns().AdjustToContents(2, lastRow);
+        else
+            ws.Columns().AdjustToContents();
+        foreach (var col in ws.Columns())
+            if (col.Width > 50) col.Width = 50;
+        ws.SheetView.FreezeRows(1);
+
+        string path = Path.Combine(outputFolder, $"토스양식{suffix}.xlsx");
+        SafeSave(wb, path);
+        return path;
+    }
+
+    private static HashSet<string> AllCustomerKeys(FolderScanner.ScanResult result) =>
+        result.SingoNapbu.Select(r => r.고객키)
+            .Concat(result.Jeopsujung.Select(r => r.고객키))
+            .Concat(result.Napbuseo.Select(r => r.고객키))
+            .Concat(result.JibangseeSingo.Select(r => r.고객키))
+            .Concat(result.JibangseeNapbuseo.Select(r => r.고객키))
+            .ToHashSet();
 
     // ── 안전 저장: temp 파일 → 완료 후 rename ────────────────────
     private static void SafeSave(XLWorkbook wb, string finalPath)

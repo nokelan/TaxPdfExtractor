@@ -110,6 +110,7 @@ public partial class Form1 : Form
         if (_options.ExportAll)        modes.Add("전체 추출");
         if (_options.ExportByCustomer) modes.Add("고객명별");
         if (_options.ExportMerged)     modes.Add("통합 1파일");
+        if (_options.ExportToss)       modes.Add("토스 양식");
         Log($"추출 방식: {string.Join(" + ", modes)}");
 
         var progressCount = new Progress<(int current, int total)>(p =>
@@ -213,6 +214,12 @@ public partial class Form1 : Form
             if (_options.ExportMerged)
             {
                 string? file = await Task.Run(() => ExcelExporter.ExportMerged(result, outputFolder, suffix, allErrors));
+                if (file != null) created.Add(file);
+            }
+
+            if (_options.ExportToss)
+            {
+                string? file = await Task.Run(() => ExcelExporter.ExportToss(result, outputFolder, suffix));
                 if (file != null) created.Add(file);
             }
 
